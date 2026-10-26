@@ -22,7 +22,7 @@ const app = express();
 const PORT = process.env.PORT || 5001;
 
 // Middleware
-app.use(helmet());
+app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(cors());
 app.use(express.json());
 
@@ -87,7 +87,7 @@ const startServer = async () => {
   try {
     await connectDB();
 
-    app.listen(PORT, "127.0.0.1", () => {
+    app.listen(PORT, "0.0.0.0", () => {
       console.log(
         `Backend running at http://127.0.0.1:${PORT}`
       );
