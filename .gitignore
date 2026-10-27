@@ -4,3 +4,5 @@ dist
 build
 dump
 server/uploads
+backup-*
+uploads-backup
