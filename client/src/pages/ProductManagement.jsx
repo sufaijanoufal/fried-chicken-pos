@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import "../css/product.css";
 import { apiFetch } from "../utils/api";
+import { SERVER_URL } from "../utils/config";
 
 const emptyForm = {
   _id: null,
@@ -78,7 +79,7 @@ const openEditModal = (product) => {
   setSelectedImage(null);
   setImagePreview(
     product.image
-      ? `http://127.0.0.1:5001${product.image}`
+      ? `${SERVER_URL}${product.image}`
       : ""
   );
 
@@ -302,7 +303,7 @@ const handleImageChange = (e) => {
 <td>
   {product.image ? (
     <img
-      src={`http://127.0.0.1:5001${product.image}`}
+      src={`${SERVER_URL}${product.image}`}
       alt={product.name}
       className="product-thumbnail"
     />

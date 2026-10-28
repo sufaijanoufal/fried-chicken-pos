@@ -1,8 +1,9 @@
 
 import { useState } from "react";
 import "../css/login.css";
+import { API_URL } from "../utils/config";
 
-const API_URL = "http://127.0.0.1:5001/api";
+
 
 export default function Login({ onLogin }) {
   const [username, setUsername] = useState("");

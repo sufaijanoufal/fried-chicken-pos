@@ -2,3 +2,9 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
+input,
+textarea,
+select {
+  -webkit-user-select: text;
+  user-select: text;
+}

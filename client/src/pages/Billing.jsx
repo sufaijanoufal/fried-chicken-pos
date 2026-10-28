@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import "../css/Billing.css";
 import { apiFetch } from "../utils/api";
-const SERVER_URL = "http://127.0.0.1:5001";
+import { SERVER_URL } from "../utils/config";
 
 const roundMoney = (amount) =>
   Math.round((amount + Number.EPSILON) * 100) / 100;
