@@ -11,9 +11,6 @@ const emptyForm = {
   sellingPrice: "",
 };
 
-
-
-
 const getProductList = (data) => {
   if (Array.isArray(data)) return data;
   if (Array.isArray(data.products)) return data.products;
@@ -36,23 +33,27 @@ const [imagePreview, setImagePreview] = useState("");
 
   const isEditing = Boolean(formData._id);
 
-  const loadProducts = async () => {
-    setLoading(true);
-    setError("");
+ const loadProducts = async () => {
+  setLoading(true);
+  setError("");
 
-    try {
-      const data = await apiFetch("/products");
-      setProducts(getProductList(data));
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  try {
+    const data = await apiFetch("/products");
+    setProducts(getProductList(data));
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setLoading(false);
+  }
+};
 
-  useEffect(() => {
+useEffect(() => {
+  const timer = setTimeout(() => {
     loadProducts();
-  }, []);
+  }, 0);
+
+  return () => clearTimeout(timer);
+}, []);
 
   const filteredProducts = products.filter((product) =>
     product.name.toLowerCase().includes(searchTerm.trim().toLowerCase())

@@ -97,21 +97,7 @@ const getOfferPayload = (form) => {
     isActive: Boolean(form.isActive),
   };
 };
-const isOfferCurrentlyActive = (offer) => {
-  const now = Date.now();
 
-  if (!offer.isActive) return false;
-
-  if (offer.startDate && now < new Date(offer.startDate).getTime()) {
-    return false;
-  }
-
-  if (offer.endDate && now >= new Date(offer.endDate).getTime()) {
-    return false;
-  }
-
-  return true;
-};
 export default function OfferManagement() {
   const [offers, setOffers] = useState([]);
   const [products, setProducts] = useState([]);
@@ -120,28 +106,16 @@ export default function OfferManagement() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
 
 
 
-  useEffect(() => {
-  const timer = setInterval(() => {
-    setOffers((current) => [...current]);
-  }, 30000);
-
-  return () => clearInterval(timer);
-}, []);
-
-
-   
   const loadData = async () => {
-    setLoading(true);
-    setMessage("");
-
     try {
       const [productData, offerData] = await Promise.all([
-  apiFetch("/products"),
-  apiFetch("/offers"),
-]);
+        apiFetch("/products"),
+        apiFetch("/offers"),
+      ]);
 
       const productList =
         productData.body?.products ??
@@ -165,10 +139,21 @@ export default function OfferManagement() {
   };
 
   useEffect(() => {
-    loadData();
-    // Load once when this page opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const timer = setTimeout(() => {
+      loadData();
+    }, 0);
+
+    return () => clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+  const timer = setInterval(() => {
+    setCurrentTime(Date.now());
+  }, 30000);
+
+  return () => clearInterval(timer);
+}, []);
+
 
   const updateField = (event) => {
     const { name, value, type, checked } = event.target;
@@ -761,10 +746,10 @@ if (!isCombo && !form.product) {
                   </td>
 
                 <td style={{ padding: 12, borderBottom: "1px solid #eee" }}>
-  {offer.endDate &&
-  new Date(offer.endDate).getTime() <= Date.now()
-    ? "Expired"
-    : "Not Expired"}
+ {offer.endDate &&
+new Date(offer.endDate).getTime() <= currentTime
+  ? "Expired"
+  : "Not Expired"}
 </td>
 
                   <td

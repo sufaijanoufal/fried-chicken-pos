@@ -33,10 +33,13 @@ export default function StaffManagement() {
     }
   };
 
-  useEffect(() => {
+useEffect(() => {
+  const timer = setTimeout(() => {
     loadStaff();
-  }, []);
+  }, 0);
 
+  return () => clearTimeout(timer);
+}, []);
   const handleCreateStaff = async (e) => {
     e.preventDefault();
     setError("");

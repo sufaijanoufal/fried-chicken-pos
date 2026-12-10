@@ -57,7 +57,11 @@ const loadSales = useCallback(async (page = currentPage) => {
 }, [currentPage, fromDate, toDate]);
 
 useEffect(() => {
-  loadSales();
+  const timer = setTimeout(() => {
+    loadSales();
+  }, 0);
+
+  return () => clearTimeout(timer);
 }, [loadSales]);
 
 

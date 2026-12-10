@@ -194,59 +194,11 @@ useEffect(() => {
     return true;
   };
 
-  // Quantities reserved by offers already applied to this bill.
-  const reservedQuantities = useMemo(() => {
-    const reserved = new Map();
-
-    for (const application of appliedOfferApplications) {
-      const offer = application.offer;
-     if (!offer) continue;
-
-      const requirements = getOfferRequirements(offer);
-      if (!requirements) continue;
-
-      for (const [productId, perApplication] of requirements) {
-        reserved.set(
-          productId,
-          (reserved.get(productId) || 0) +
-            perApplication * Number(application.quantity || 1)
-        );
-      }
-    }
-
-    return reserved;
-  }, [appliedOfferApplications]);
-
-  const getEligibility = (
-    offer,
-    cartItems = cart,
-    reserved = reservedQuantities
-  ) => {
-    if (!isOfferActive(offer)) {
-      return { eligible: false, reason: "Offer is not currently active." };
-    }
 
 
-    const requirements = getOfferRequirements(offer);
-    if (!requirements) {
-      return { eligible: false, reason: "Offer is not configured correctly." };
-    }
+ 
 
-    for (const [productId, requiredQuantity] of requirements) {
-      const cartItem = cartItems.find((item) => item._id === productId);
-      const availableQuantity =
-        Number(cartItem?.quantity || 0) - Number(reserved.get(productId) || 0);
-
-      if (availableQuantity < requiredQuantity) {
-        return {
-          eligible: false,
-          reason: "Add the required products or quantities.",
-        };
-      }
-    }
-
-    return { eligible: true, reason: "" };
-  };
+   
 
   const activeOffers = useMemo(
     () => offers.filter(isOfferActive),
@@ -453,7 +405,7 @@ useEffect(() => {
       }
     }
 
-    const applicationId = `${offer._id}-${Date.now()}-${Math.random()}`;
+   const applicationId = `${offer._id}-${crypto.randomUUID()}`;
 
     const offerCartItem = {
       _id: `offer-${applicationId}`,
@@ -483,36 +435,7 @@ useEffect(() => {
     ]);
   };
 
-  const applyOffer = (offer) => {
-    setError("");
-    setOfferError("");
-
-    const eligibility = getEligibility(offer);
-    if (!eligibility.eligible) {
-      setOfferError(eligibility.reason || "This offer is not eligible.");
-      return;
-    }
-
-    if (
-      appliedOfferApplications.some(
-        (application) => application.offerId === offer._id
-      )
-    ) {
-      setOfferError("This offer is already applied to the bill.");
-      return;
-    }
-
-    setAppliedOfferApplications((current) => [
-      ...current,
-      {
-        applicationId: `${offer._id}-${Date.now()}-${Math.random()}`,
-        offerId: offer._id,
-        offer,
-        quantity: 1,
-        source: "manual",
-      },
-    ]);
-  };
+ 
 
   const removeAppliedOffer = (applicationId) => {
     // If the application came from an offer line in the cart, remove that line too.
@@ -586,13 +509,13 @@ const total = roundMoney(Math.max(0, subtotal - discountAmount));
   /* ---------- sale ---------- */
 
   // Converts the cart (normal items + offer lines) into plain product quantities.
-  const buildSaleItems = () => {
+    const buildSaleItems = () => {
     const itemMap = new Map();
 
     for (const item of cart) {
       if (isOfferCartItem(item)) {
         const offer = item.offer;
-        let requirements = [];
+        let requirements;
 
         if (offer.type === "combo_offer") {
           requirements = (offer.comboItems || []).map((comboItem) => ({
@@ -634,9 +557,21 @@ const total = roundMoney(Math.max(0, subtotal - discountAmount));
           );
         }
       } else {
+        // Normal product cart item.
+        const productId = item._id;
+        const quantity = Number(item.quantity);
+
+        if (
+          !productId ||
+          !Number.isInteger(quantity) ||
+          quantity < 1
+        ) {
+          throw new Error("Invalid product quantity in the cart.");
+        }
+
         itemMap.set(
-          item._id,
-          (itemMap.get(item._id) || 0) + Number(item.quantity)
+          productId,
+          (itemMap.get(productId) || 0) + quantity
         );
       }
     }
@@ -646,7 +581,6 @@ const total = roundMoney(Math.max(0, subtotal - discountAmount));
       quantity,
     }));
   };
-
   const completeSale = async () => {
     setError("");
     setOfferError("");
@@ -707,9 +641,9 @@ if (completedSale) {
       ? String(completedSale.billNumber).padStart(6, "0")
       : "N/A";
 
-  const receiptDate = new Date(
-    completedSale.createdAt || Date.now()
-  ).toLocaleString("en-IN");
+  const receiptDate = completedSale.createdAt
+  ? new Date(completedSale.createdAt).toLocaleString("en-IN")
+  : "Date unavailable";
 
   const receiptItems = completedSale.items || [];
 
@@ -865,12 +799,7 @@ if (completedSale) {
             <h2>Available Offers</h2>
             <div className="billing-offers-list">
               {activeOffers.map((offer) => {
-                const isApplied = appliedOfferApplications.some(
-                  (application) => application.offerId === offer._id
-                );
-                const eligibility = getEligibility(offer);
-
-                return (
+  return (
                   <article className="billing-offer-card" key={offer._id}>
                     <h3>{offer.name}</h3>
                     <p className="billing-offer-product">

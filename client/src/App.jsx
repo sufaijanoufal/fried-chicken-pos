@@ -76,36 +76,40 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!session) return;
+ useEffect(() => {
+  if (!session) return;
 
-    const token = localStorage.getItem("pos_token");
-    if (!token) {
+  const token = localStorage.getItem("pos_token");
+
+  if (!token) {
+    const timeoutId = setTimeout(() => {
       handleLogout();
-      return;
-    }
-
-    const expiry = getTokenExpiry(token);
-
-    // If the token has no readable expiry, the backend will enforce it.
-    if (expiry === null) return;
-
-    const expireSession = () => {
-      handleLogout();
-      window.alert("Your session has expired. Please log in again.");
-    };
-
-    const remaining = expiry - Date.now();
-
-    if (remaining <= 0) {
-      expireSession();
-      return;
-    }
-
-    const timeoutId = setTimeout(expireSession, remaining);
+    }, 0);
 
     return () => clearTimeout(timeoutId);
-  }, [session]);
+  }
+
+  const expiry = getTokenExpiry(token);
+
+  // If the token has no readable expiry, the backend will enforce it.
+  if (expiry === null) return;
+
+  const expireSession = () => {
+    handleLogout();
+    window.alert("Your session has expired. Please log in again.");
+  };
+
+  const remaining = expiry - Date.now();
+
+  if (remaining <= 0) {
+    const timeoutId = setTimeout(expireSession, 0);
+    return () => clearTimeout(timeoutId);
+  }
+
+  const timeoutId = setTimeout(expireSession, remaining);
+
+  return () => clearTimeout(timeoutId);
+}, [session]);
 
   const handleLogin = (data) => {
     resetUnauthorizedHandler();
