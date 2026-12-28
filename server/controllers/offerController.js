@@ -48,7 +48,7 @@ const validateOffer = (data) => {
   }
 
   // Normal product offers require one product.
-  if (!["bill_discount", "combo_offer"].includes(type)) {
+ if (type !== "combo_offer") {
     if (!product || !mongoose.isValidObjectId(product)) {
       return "Please select a valid product.";
     }
@@ -134,10 +134,7 @@ const normalizeOffer = (data) => ({
   name: String(data.name).trim(),
   type: data.type,
 
-  product:
-    ["bill_discount", "combo_offer"].includes(data.type)
-      ? null
-      : data.product,
+  product: data.type === "combo_offer" ? null : data.product,
 
   comboItems:
     data.type === "combo_offer"
@@ -161,7 +158,6 @@ minimumQuantity:
   startDate: data.startDate || null,
   endDate: data.endDate || null,
   isActive: data.isActive ?? true,
-  allowCombine: data.allowCombine ?? false,
 });
 
 // Verify that every product in a combo exists.
@@ -223,7 +219,7 @@ export const createOffer = async (req, res) => {
           message: "One or more combo products were not found.",
         });
       }
-    } else if (type !== "bill_discount") {
+   } else {
       const selectedProduct = await Product.findById(product);
 
       if (!selectedProduct) {
@@ -298,7 +294,7 @@ export const updateOffer = async (req, res) => {
           message: "One or more combo products were not found.",
         });
       }
-    } else if (mergedData.type !== "bill_discount") {
+    } else {
       const selectedProduct = await Product.findById(mergedData.product);
 
       if (!selectedProduct) {

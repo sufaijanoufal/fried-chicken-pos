@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import "../css/SalesHistory.css";
 import { apiFetch } from "../utils/api";
 
@@ -37,6 +37,9 @@ const loadSales = useCallback(async (page = currentPage) => {
 
     if (fromDate) params.set("from", fromDate);
     if (toDate) params.set("to", toDate);
+    if (searchProduct.trim()) {
+  params.append("search", searchProduct.trim());
+}
 
     const data = await apiFetch(`/sales?${params.toString()}`);
 
@@ -54,12 +57,13 @@ const loadSales = useCallback(async (page = currentPage) => {
   } finally {
     setLoading(false);
   }
-}, [currentPage, fromDate, toDate]);
+}, [currentPage, fromDate, toDate, searchProduct]);
+
 
 useEffect(() => {
   const timer = setTimeout(() => {
     loadSales();
-  }, 0);
+  }, 400);
 
   return () => clearTimeout(timer);
 }, [loadSales]);
@@ -103,25 +107,22 @@ useEffect(() => {
     }
   };
 
-  const getLocalDate = (date) => {
-    const d = new Date(date);
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  };
+const getLocalDate = (date) => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
 
- const filteredSales = useMemo(() => {
-  const productSearch = searchProduct.trim().toLowerCase();
-
-  if (!productSearch) return sales;
-
-  return sales.filter((sale) =>
-    sale.items.some((item) =>
-      item.name.toLowerCase().includes(productSearch)
-    )
+  const values = Object.fromEntries(
+    parts.map(({ type, value }) => [type, value])
   );
-}, [sales, searchProduct]);
+
+  return `${values.year}-${values.month}-${values.day}`;
+};
+
+const filteredSales = sales;
 
 const totalPages = pagination.totalPages;
 const paginatedSales = filteredSales;

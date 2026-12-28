@@ -19,8 +19,17 @@ const productSchema = new mongoose.Schema(
       type: Number,
       required: true,
       min: 0,
+      validate: {
+  validator: (value) => Number.isFinite(value) &&
+    Math.round(value * 100) === value * 100,
+  message: "Selling price can have at most two decimal places.",
+},
     },
     image: {
+      type: String,
+      default: "",
+    },
+    imagePublicId: {
       type: String,
       default: "",
     },

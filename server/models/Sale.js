@@ -64,6 +64,10 @@ const saleSchema = new mongoose.Schema(
   unique: true,
   sparse: true,
   min: 1,
+  validate: {
+  validator: Number.isInteger,
+  message: "Bill number must be a whole number.",
+},
 },
     items: {
       type: [saleItemSchema],

@@ -343,7 +343,6 @@ if (!isCombo && !form.product) {
         offer.discountValue === 0 ? "" : String(offer.discountValue ?? ""),
       minimumQuantity: String(offer.minimumQuantity ?? ""),
       bundlePrice: String(offer.bundlePrice ?? ""),
-      minimumBill: String(offer.minimumBill ?? 0),
       startDate: formatDateForInput(offer.startDate),
       endDate: formatDateForInput(offer.endDate),
       isActive: offer.isActive ?? true,
@@ -392,9 +391,6 @@ if (!isCombo && !form.product) {
       return `₹${offer.bundlePrice} for combo`;
     }
 
-    if (offer.type === "bill_discount") {
-      return `₹${offer.discountValue} off bill`;
-    }
 
     return `₹${offer.discountValue} per item`;
   };
@@ -745,11 +741,16 @@ if (!isCombo && !form.product) {
                     {getDateLabel(offer.endDate)}
                   </td>
 
-                <td style={{ padding: 12, borderBottom: "1px solid #eee" }}>
- {offer.endDate &&
-new Date(offer.endDate).getTime() <= currentTime
-  ? "Expired"
-  : "Not Expired"}
+           <td style={{ padding: 12, borderBottom: "1px solid #eee" }}>
+  {!offer.isActive
+    ? "Inactive"
+    : offer.startDate &&
+        new Date(offer.startDate).getTime() > currentTime
+      ? "Upcoming"
+      : offer.endDate &&
+          new Date(offer.endDate).getTime() <= currentTime
+        ? "Expired"
+        : "Valid"}
 </td>
 
                   <td

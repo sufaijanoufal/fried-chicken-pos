@@ -47,7 +47,6 @@ router.patch(
   processProductImage,
   updateProduct
 );
-
 // Enable or disable product (admin only)
 router.patch(
   "/:id/availability",
@@ -55,5 +54,4 @@ router.patch(
   restrictTo("admin"),
   updateProductAvailability
 );
-
 export default router;

@@ -63,7 +63,7 @@ export default function App() {
   useEffect(() => {
     const handleSessionExpired = () => {
       handleLogout();
-      window.alert("Your session has expired. Please log in again.");
+     window.dispatchEvent(new Event("pos:session-expired"));
     };
 
     window.addEventListener("pos:session-expired", handleSessionExpired);

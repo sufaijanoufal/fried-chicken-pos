@@ -1,6 +1,5 @@
 
 import express from "express";
-import bcrypt from "bcryptjs";
 import User from "../models/User.js";
 import {
   protect,
@@ -89,6 +88,13 @@ router.post("/staff", async (req, res) => {
       },
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        status: "fail",
+        message: "That username is already in use.",
+      });
+    }
+
     console.error("Create staff error:", error.message);
 
     res.status(500).json({

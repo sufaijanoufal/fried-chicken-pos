@@ -19,6 +19,18 @@ const getProductList = (data) => {
   return [];
 };
 
+const getImageUrl = (image) => {
+  if (!image) return "";
+
+  // Cloudinary or another absolute URL
+  if (image.startsWith("http://") || image.startsWith("https://")) {
+    return image;
+  }
+
+  // Older locally stored product images
+  return `${SERVER_URL}${image}`;
+};
+
 const ProductManagement = () => {
   const [products, setProducts] = useState([]);
   const [formData, setFormData] = useState(emptyForm);
@@ -30,6 +42,13 @@ const ProductManagement = () => {
   const [saving, setSaving] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
 const [imagePreview, setImagePreview] = useState("");
+const [updatingId, setUpdatingId] = useState(null);
+
+useEffect(() => {
+  if (!imagePreview?.startsWith("blob:")) return;
+
+  return () => URL.revokeObjectURL(imagePreview);
+}, [imagePreview]);
 
   const isEditing = Boolean(formData._id);
 
@@ -78,11 +97,7 @@ const openEditModal = (product) => {
   });
 
   setSelectedImage(null);
-  setImagePreview(
-    product.image
-      ? `${SERVER_URL}${product.image}`
-      : ""
-  );
+  setImagePreview(getImageUrl(product.image));
 
   setError("");
   setMessage("");
@@ -207,8 +222,7 @@ const handleImageChange = (e) => {
 };
 
   const handleAvailabilityToggle = async (product) => {
-    setError("");
-    setMessage("");
+     setUpdatingId(product._id);
 
     try {
       await apiFetch(`/products/${product._id}/availability`, {
@@ -227,7 +241,9 @@ const handleImageChange = (e) => {
       await loadProducts();
     } catch (err) {
       setError(err.message);
-    }
+    } finally {
+    setUpdatingId(null);
+  }
   };
 
   return (
@@ -303,11 +319,11 @@ const handleImageChange = (e) => {
                  
 <td>
   {product.image ? (
-    <img
-      src={`${SERVER_URL}${product.image}`}
-      alt={product.name}
-      className="product-thumbnail"
-    />
+   <img
+  src={getImageUrl(product.image)}
+  alt={product.name}
+  className="product-thumbnail"
+/>
   ) : (
     <div className="product-thumbnail-placeholder">
       No image
@@ -323,6 +339,7 @@ const handleImageChange = (e) => {
                     >
                       {product.isAvailable ? "Available" : "Unavailable"}
                     </span>
+
                   </td>
                   <td>
                     <div className="product-row-actions">
@@ -332,12 +349,17 @@ const handleImageChange = (e) => {
                       >
                         Edit
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleAvailabilityToggle(product)}
-                      >
-                        {product.isAvailable ? "Disable" : "Enable"}
-                      </button>
+                     <button
+  type="button"
+  onClick={() => handleAvailabilityToggle(product)}
+  disabled={updatingId === product._id}
+>
+  {updatingId === product._id
+    ? "Updating..."
+    : product.isAvailable
+      ? "Disable"
+      : "Enable"}
+</button>
                     </div>
                   </td>
                 </tr>

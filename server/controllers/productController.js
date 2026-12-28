@@ -1,31 +1,41 @@
+import mongoose from "mongoose";
 import Product from "../models/Product.js";
-import fs from "fs/promises";
-import path from "path";
+import cloudinary from "../config/cloudinary.js";
 
+// Upload processed image buffer to Cloudinary.
+const uploadProductImageToCloudinary = (file) => {
+  return new Promise((resolve, reject) => {
+    const uploadStream = cloudinary.uploader.upload_stream(
+      {
+        folder: "fried-chicken-pos/products",
+        resource_type: "image",
+        format: "webp",
+      },
+      (error, result) => {
+       if (error) return reject(error);
 
-const deleteProductImage = async (imagePath) => {
-  if (!imagePath || typeof imagePath !== "string") return;
-
-  const filename = path.basename(imagePath);
-
-  // Only delete files from the product image folder.
-  if (!/^product-[a-z0-9-]+\.(jpg|jpeg|png|webp)$/i.test(filename)) {
-  return;
+if (!result?.secure_url || !result?.public_id) {
+  return reject(new Error("Invalid Cloudinary upload response."));
 }
 
-  const fullPath = path.join(
-    process.cwd(),
-    "uploads",
-    "products",
-    filename
-  );
+resolve(result);
+      }
+    );
+
+    uploadStream.end(file.buffer);
+  });
+};
+
+// Delete an image from Cloudinary.
+const deleteProductImage = async (publicId) => {
+  if (!publicId) return;
 
   try {
-    await fs.unlink(fullPath);
+    await cloudinary.uploader.destroy(publicId, {
+      resource_type: "image",
+    });
   } catch (error) {
-    if (error.code !== "ENOENT") {
-      console.error("Delete product image error:", error.message);
-    }
+    console.error("Delete Cloudinary image error:", error.message);
   }
 };
 
@@ -56,17 +66,19 @@ export const getProducts = async (req, res) => {
 // POST /api/products
 // Admin only.
 export const createProduct = async (req, res) => {
+  let uploadedImage;
+
   try {
     const name = String(req.body.name || "").trim();
     const description = String(req.body.description || "").trim();
     const sellingPrice = req.body.sellingPrice;
 
     if (description.length > 500) {
-  return res.status(400).json({
-    status: "fail",
-    message: "Description must be 500 characters or fewer.",
-  });
-}
+      return res.status(400).json({
+        status: "fail",
+        message: "Description must be 500 characters or fewer.",
+      });
+    }
 
     if (!name || name.length > 100) {
       return res.status(400).json({
@@ -89,25 +101,34 @@ export const createProduct = async (req, res) => {
       });
     }
 
- 
-const image = req.file
-  ? `/uploads/products/${req.file.filename}`
-  : "";
+    if (req.file) {
+      uploadedImage = await uploadProductImageToCloudinary(req.file);
+    }
 
-const product = await Product.create({
-  name,
-  description,
-  sellingPrice: Number(sellingPrice),
-  image,
-});
-
+    const product = await Product.create({
+      name,
+      description,
+      sellingPrice: Number(sellingPrice),
+      image: uploadedImage?.secure_url || "",
+      imagePublicId: uploadedImage?.public_id || "",
+    });
 
     return res.status(201).json({
       status: "success",
       product,
     });
   } catch (error) {
-    console.error("Create product error:", error.message);
+    if (uploadedImage?.public_id) {
+      await deleteProductImage(uploadedImage.public_id);
+    }
+
+ console.error("Create product error:", {
+  message: error.message,
+  http_code: error.http_code,
+  name: error.name,
+  response: error.response?.body || error.response?.data,
+  headers: error.response?.headers,
+});
 
     return res.status(500).json({
       status: "error",
@@ -117,23 +138,34 @@ const product = await Product.create({
 };
 
 // PATCH /api/products/:id
-// Admin only. Update the name and/or selling price.
-
+// Admin only.
 export const updateProduct = async (req, res) => {
+  let uploadedImage;
+
   try {
-    const updates = {};
-if (typeof req.body.description === "string") {
-  const description = req.body.description.trim();
 
-  if (description.length > 500) {
-    return res.status(400).json({
-      status: "fail",
-      message: "Description must be 500 characters or fewer.",
-    });
-  }
-
-  updates.description = description;
+    if (!mongoose.isValidObjectId(req.params.id)) {
+  return res.status(400).json({
+    status: "fail",
+    message: "Invalid product ID.",
+  });
 }
+
+    const updates = {};
+
+    if (typeof req.body.description === "string") {
+      const description = req.body.description.trim();
+
+      if (description.length > 500) {
+        return res.status(400).json({
+          status: "fail",
+          message: "Description must be 500 characters or fewer.",
+        });
+      }
+
+      updates.description = description;
+    }
+
     if (typeof req.body.name === "string") {
       const name = req.body.name.trim();
 
@@ -166,19 +198,6 @@ if (typeof req.body.description === "string") {
       updates.sellingPrice = Number(price);
     }
 
-    if (req.file) {
-      updates.image = `/uploads/products/${req.file.filename}`;
-    }
-
-    if (Object.keys(updates).length === 0) {
-      return res.status(400).json({
-        status: "fail",
-        message:
-          "Provide a product name, description,selling price, or image to update.",
-      });
-    }
-
-    // Fetch the existing product before updating it.
     const existingProduct = await Product.findById(req.params.id);
 
     if (!existingProduct) {
@@ -188,17 +207,41 @@ if (typeof req.body.description === "string") {
       });
     }
 
-    const oldImage = existingProduct.image;
+    if (req.file) {
+      uploadedImage = await uploadProductImageToCloudinary(req.file);
+
+      updates.image = uploadedImage.secure_url;
+      updates.imagePublicId = uploadedImage.public_id;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        status: "fail",
+        message:
+          "Provide a product name, description, selling price, or image to update.",
+      });
+    }
 
     const product = await Product.findByIdAndUpdate(
       req.params.id,
       updates,
       { new: true, runValidators: true }
     );
+                                                                                                                                                                                                                                   
+    if (!product) {
+  if (uploadedImage?.public_id) {
+    await deleteProductImage(uploadedImage.public_id);
+  }
 
-    // Delete the previous image only after a successful update.
-    if (req.file && oldImage) {
-      await deleteProductImage(oldImage);
+  return res.status(404).json({
+    status: "fail",
+    message: "Product not found.",
+  });
+}
+
+    // Delete the old image only after the database update succeeds.
+    if (uploadedImage && existingProduct.imagePublicId) {
+      await deleteProductImage(existingProduct.imagePublicId);
     }
 
     return res.status(200).json({
@@ -206,14 +249,11 @@ if (typeof req.body.description === "string") {
       product,
     });
   } catch (error) {
-    console.error("Update product error:", error.message);
-
-    // Remove the newly uploaded file if the update failed.
-    if (req.file) {
-      await deleteProductImage(
-        `/uploads/products/${req.file.filename}`
-      );
+    if (uploadedImage?.public_id) {
+      await deleteProductImage(uploadedImage.public_id);
     }
+
+    console.error("Update product error:", error.message);
 
     if (error.name === "CastError") {
       return res.status(400).json({
@@ -229,11 +269,18 @@ if (typeof req.body.description === "string") {
   }
 };
 
-
 // PATCH /api/products/:id/availability
 // Admin only.
 export const updateProductAvailability = async (req, res) => {
   try {
+
+    if (!mongoose.isValidObjectId(req.params.id)) {
+  return res.status(400).json({
+    status: "fail",
+    message: "Invalid product ID.",
+  });
+}
+
     if (typeof req.body.isAvailable !== "boolean") {
       return res.status(400).json({
         status: "fail",

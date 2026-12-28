@@ -5,10 +5,15 @@ const counterSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
-  sequence: {
-    type: Number,
-    default: 0,
+ sequence: {
+  type: Number,
+  default: 0,
+  min: 0,
+  validate: {
+    validator: Number.isInteger,
+    message: "Counter sequence must be a whole number.",
   },
+},
 });
 
 const Counter = mongoose.model("Counter", counterSchema);

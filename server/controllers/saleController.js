@@ -5,6 +5,61 @@ import Product from "../models/Product.js";
 import Offer from "../models/Offer.js";
 import Counter from "../models/Counter.js";
 
+
+const getIndiaDateRange = () => {
+  const now = new Date();
+
+  const indiaDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+
+  const [year, month, day] = indiaDate.split("-").map(Number);
+
+  // India is UTC+05:30.
+  const startOfDay = Date.UTC(year, month - 1, day) - 330 * 60 * 1000;
+  const startOfTomorrow = startOfDay + 24 * 60 * 60 * 1000;
+
+  const startOfMonth =
+    Date.UTC(year, month - 1, 1) - 330 * 60 * 1000;
+
+  const startOfNextMonth =
+    Date.UTC(year, month, 1) - 330 * 60 * 1000;
+
+  return {
+    startOfDay: new Date(startOfDay),
+    startOfTomorrow: new Date(startOfTomorrow),
+    startOfMonth: new Date(startOfMonth),
+    startOfNextMonth: new Date(startOfNextMonth),
+  };
+};
+
+const getIndiaDateStart = (dateString) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
+    return null;
+  }
+
+  const [year, month, day] = dateString.split("-").map(Number);
+
+  // Validate that the date actually exists.
+  const checkDate = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    checkDate.getUTCFullYear() !== year ||
+    checkDate.getUTCMonth() !== month - 1 ||
+    checkDate.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  // Convert midnight in India (UTC+05:30) to UTC.
+  return new Date(
+    Date.UTC(year, month - 1, day) - 330 * 60 * 1000
+  );
+};
+
 export const createSale = async (req, res) => {
   try {
     const { items, paymentMethod } = req.body;
@@ -129,33 +184,7 @@ export const createSale = async (req, res) => {
 
       let applicationDiscount = 0;
 
-      if (offer.type === "bill_discount") {
-        const value = Number(offer.discountValue);
-        const minimumBill = Number(offer.minimumBill || 0);
-
-        if (
-          !Number.isFinite(value) ||
-          value <= 0 ||
-          !Number.isFinite(minimumBill) ||
-          minimumBill < 0
-        ) {
-          rejectOffer(`Offer "${offer.name}" has invalid settings.`);
-        }
-
-        if (subtotal < minimumBill) {
-          rejectOffer(
-            `Offer "${offer.name}" requires a minimum bill of ₹${minimumBill.toFixed(2)}.`
-          );
-        }
-
-        if (applicationCount !== 1) {
-          rejectOffer(
-            `Offer "${offer.name}" can only be applied once per bill.`
-          );
-        }
-
-        applicationDiscount = value;
-      } else if (offer.type === "combo_offer") {
+       if (offer.type === "combo_offer") {
         if (
           !Array.isArray(offer.comboItems) ||
           offer.comboItems.length < 2 ||
@@ -452,6 +481,8 @@ const sale = await Sale.create({
   }
 };
 
+const escapeRegex = (value) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const getSales = async (req, res) => {
   try {
@@ -462,53 +493,66 @@ export const getSales = async (req, res) => {
       Math.max(1, parseInt(req.query.limit, 10) || 10)
     );
 
-    // Optional date filters: YYYY-MM-DD
-    const { from, to } = req.query;
-    const filter = {};
+   // Optional date filters: YYYY-MM-DD (India calendar dates)
+const { from, to, search } = req.query;
+const filter = {};
 
-    if (from || to) {
-      const createdAt = {};
 
-      if (from) {
-        const fromDate = new Date(`${from}T00:00:00.000`);
-        if (
-          !/^\d{4}-\d{2}-\d{2}$/.test(from) ||
-          Number.isNaN(fromDate.getTime())
-        ) {
-          return res.status(400).json({
-            status: "fail",
-            message: "Invalid 'from' date. Use YYYY-MM-DD.",
-          });
-        }
-        createdAt.$gte = fromDate;
-      }
+if (from || to) {
+  const createdAt = {};
 
-      if (to) {
-        const toDate = new Date(`${to}T00:00:00.000`);
-        if (
-          !/^\d{4}-\d{2}-\d{2}$/.test(to) ||
-          Number.isNaN(toDate.getTime())
-        ) {
-          return res.status(400).json({
-            status: "fail",
-            message: "Invalid 'to' date. Use YYYY-MM-DD.",
-          });
-        }
+  if (from) {
+    const fromDate = getIndiaDateStart(from);
 
-        // Include the entire selected end date.
-        toDate.setDate(toDate.getDate() + 1);
-        createdAt.$lt = toDate;
-      }
-
-      if (from && to && createdAt.$gte >= createdAt.$lt) {
-        return res.status(400).json({
-          status: "fail",
-          message: "'from' date must be on or before 'to' date.",
-        });
-      }
-
-      filter.createdAt = createdAt;
+    if (!fromDate) {
+      return res.status(400).json({
+        status: "fail",
+        message: "Invalid 'from' date. Use a valid YYYY-MM-DD date.",
+      });
     }
+
+    createdAt.$gte = fromDate;
+  }
+
+  if (to) {
+    const toDate = getIndiaDateStart(to);
+
+    if (!toDate) {
+      return res.status(400).json({
+        status: "fail",
+        message: "Invalid 'to' date. Use a valid YYYY-MM-DD date.",
+      });
+    }
+
+    // Add 24 hours so the entire selected end date is included.
+    createdAt.$lt = new Date(
+      toDate.getTime() + 24 * 60 * 60 * 1000
+    );
+  }
+
+  if (from && to && createdAt.$gte >= createdAt.$lt) {
+    return res.status(400).json({
+      status: "fail",
+      message: "'from' date must be on or before 'to' date.",
+    });
+  }
+
+  filter.createdAt = createdAt;
+}
+
+// Search product names across all sales.
+const productSearch = String(search || "").trim();
+
+if (productSearch) {
+  filter.items = {
+    $elemMatch: {
+      name: {
+        $regex: escapeRegex(productSearch),
+        $options: "i",
+      },
+    },
+  };                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
+}
 
     // Count matching sales, then fetch only the requested page.
     const totalSales = await Sale.countDocuments(filter);
@@ -552,40 +596,54 @@ export const cancelSale = async (req, res) => {
       });
     }
 
-    const sale = await Sale.findById(id);
+    const CANCEL_WINDOW_MS = 30 * 60 * 1000;
+    const now = new Date();
+    const cutoffTime = new Date(now.getTime() - CANCEL_WINDOW_MS);
+
+    // Atomically cancel only a completed sale within the 30-minute window.
+    const sale = await Sale.findOneAndUpdate(
+      {
+        _id: id,
+        status: "completed",
+        createdAt: { $gte: cutoffTime },
+      },
+      {
+        $set: {
+          status: "cancelled",
+          cancelledAt: now,
+          cancelledBy: req.user._id,
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
 
     if (!sale) {
-      return res.status(404).json({
-        status: "fail",
-        message: "Sale not found.",
-      });
-    }
+      // Find the sale to return the correct error message.
+      const existingSale = await Sale.findById(id);
 
-    // Cancellation is allowed only within 30 minutes.
-    const CANCEL_WINDOW_MS = 30 * 60 * 1000;
-    const saleTime = new Date(sale.createdAt).getTime();
-    const currentTime = Date.now();
+      if (!existingSale) {
+        return res.status(404).json({
+          status: "fail",
+          message: "Sale not found.",
+        });
+      }
 
-    if (currentTime - saleTime > CANCEL_WINDOW_MS) {
+      if (existingSale.status === "cancelled") {
+        return res.status(400).json({
+          status: "fail",
+          message: "This sale has already been cancelled.",
+        });
+      }
+
       return res.status(400).json({
         status: "fail",
         message:
           "This bill can only be cancelled within 30 minutes of billing.",
       });
     }
-
-    if (sale.status === "cancelled") {
-      return res.status(400).json({
-        status: "fail",
-        message: "This sale has already been cancelled.",
-      });
-    }
-
-    sale.status = "cancelled";
-    sale.cancelledAt = new Date();
-    sale.cancelledBy = req.user._id;
-
-    await sale.save();
 
     return res.status(200).json({
       status: "success",
@@ -602,28 +660,14 @@ export const cancelSale = async (req, res) => {
   }
 };
 
-
 export const getDashboardSummary = async (req, res) => {
   try {
-    const now = new Date();
-
-    const startOfDay = new Date(now);
-    startOfDay.setHours(0, 0, 0, 0);
-
-    const startOfTomorrow = new Date(startOfDay);
-    startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
-
-    const startOfMonth = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      1
-    );
-
-    const startOfNextMonth = new Date(
-      now.getFullYear(),
-      now.getMonth() + 1,
-      1
-    );
+    const {
+      startOfDay,
+      startOfTomorrow,
+      startOfMonth,
+      startOfNextMonth,
+    } = getIndiaDateRange();
 
     const dailyFilter = {
       createdAt: {
@@ -642,7 +686,6 @@ export const getDashboardSummary = async (req, res) => {
       "totalAmount paymentMethod"
     );
 
-    // Monthly figures are fetched only for admins.
     const summary = {
       totalSales: 0,
       billsToday: sales.length,
@@ -653,7 +696,6 @@ export const getDashboardSummary = async (req, res) => {
 
     for (const sale of sales) {
       const amount = Number(sale.totalAmount) || 0;
-      summary.totalSales += amount;
 
       if (sale.paymentMethod === "cash") {
         summary.cashSales += amount;
@@ -664,6 +706,11 @@ export const getDashboardSummary = async (req, res) => {
       }
     }
 
+    summary.totalSales = summary.cashSales +
+      summary.cardSales +
+      summary.upiSales;
+
+    // Monthly figures are fetched only for admins.
     if (req.user.role === "admin") {
       const monthlyFilter = {
         createdAt: {
@@ -684,7 +731,6 @@ export const getDashboardSummary = async (req, res) => {
 
       for (const sale of monthlySalesRecords) {
         const amount = Number(sale.totalAmount) || 0;
-        summary.monthlySales += amount;
 
         if (sale.paymentMethod === "cash") {
           summary.monthlyCashSales += amount;
@@ -693,6 +739,29 @@ export const getDashboardSummary = async (req, res) => {
         } else if (sale.paymentMethod === "upi") {
           summary.monthlyUpiSales += amount;
         }
+      }
+
+      summary.monthlySales =
+        summary.monthlyCashSales +
+        summary.monthlyCardSales +
+        summary.monthlyUpiSales;
+    }
+
+    // Keep monetary totals rounded to two decimal places.
+    for (const key of [
+      "totalSales",
+      "cashSales",
+      "cardSales",
+      "upiSales",
+      "monthlySales",
+      "monthlyCashSales",
+      "monthlyCardSales",
+      "monthlyUpiSales",
+    ]) {
+      if (summary[key] !== undefined) {
+        summary[key] = Math.round(
+          (summary[key] + Number.EPSILON) * 100
+        ) / 100;
       }
     }
 
@@ -709,4 +778,3 @@ export const getDashboardSummary = async (req, res) => {
     });
   }
 };
-

@@ -1,8 +1,29 @@
-node_modules
+
+# Dependencies
+node_modules/
+
+# Environment variables and secrets
 .env
-dist
-build
-dump
-server/uploads
+.env.*
+!.env.example
+
+# Build output
+dist/
+build/
+
+# Local database dumps and backups
+dump/
+backups/
 backup-*
-uploads-backup
+uploads-backup/
+
+# Local uploaded product images
+server/uploads/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db

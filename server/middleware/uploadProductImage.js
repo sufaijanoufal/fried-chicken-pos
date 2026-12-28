@@ -1,17 +1,6 @@
 
 import multer from "multer";
-import path from "path";
-import fs from "fs/promises";
 import sharp from "sharp";
-import { randomUUID } from "crypto";
-
-const uploadDir = path.join(
-  process.cwd(),
-  "uploads",
-  "products"
-);
-
-await fs.mkdir(uploadDir, { recursive: true });
 
 const allowedMimeTypes = [
   "image/jpeg",
@@ -19,8 +8,6 @@ const allowedMimeTypes = [
   "image/webp",
 ];
 
-// Store the upload in memory first so the original file
-// is not saved to disk before its contents are validated.
 const uploadProductImage = multer({
   storage: multer.memoryStorage(),
 
@@ -43,7 +30,12 @@ const uploadProductImage = multer({
 export const processProductImage = async (req, res, next) => {
   if (!req.file) return next();
 
-  let outputPath;
+   if (!req.file.buffer || req.file.size === 0) {
+    return res.status(400).json({
+      status: "fail",
+      message: "The uploaded image is empty.",
+    });
+  }
 
   try {
     const options = {
@@ -51,7 +43,7 @@ export const processProductImage = async (req, res, next) => {
       failOn: "error",
     };
 
-    // Validate the actual image contents, not just its MIME type.
+    // Validate actual image contents.
     const metadata = await sharp(req.file.buffer, options).metadata();
 
     if (
@@ -65,10 +57,8 @@ export const processProductImage = async (req, res, next) => {
       });
     }
 
-    const filename = `product-${randomUUID()}.webp`;
-    outputPath = path.join(uploadDir, filename);
-
-    const result = await sharp(req.file.buffer, options)
+    // Resize and convert the image to WebP in memory.
+    const { data, info } = await sharp(req.file.buffer, options)
       .rotate()
       .resize({
         width: 800,
@@ -77,25 +67,16 @@ export const processProductImage = async (req, res, next) => {
         withoutEnlargement: true,
       })
       .webp({ quality: 80, effort: 4 })
-      .toFile(outputPath);
+      .toBuffer({ resolveWithObject: true });
 
-    // Keep the properties expected by your existing controller.
-    req.file.filename = filename;
-    req.file.path = outputPath;
-    req.file.destination = uploadDir;
+    req.file.buffer = data;
     req.file.mimetype = "image/webp";
-    req.file.size = result.size;
-    req.file.width = result.width;
-    req.file.height = result.height;
-
-    delete req.file.buffer;
+    req.file.size = info.size;
+    req.file.width = info.width;
+    req.file.height = info.height;
 
     return next();
   } catch (error) {
-    if (outputPath) {
-      await fs.unlink(outputPath).catch(() => {});
-    }
-
     console.error("Product image processing failed:", error.message);
 
     return res.status(400).json({
@@ -105,5 +86,6 @@ export const processProductImage = async (req, res, next) => {
     });
   }
 };
+
 export { uploadProductImage };
 export default uploadProductImage;

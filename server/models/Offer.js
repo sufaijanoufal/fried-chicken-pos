@@ -94,12 +94,10 @@ const offerSchema = new mongoose.Schema(
     isActive: {
       type: Boolean,
       default: true,
-    },
-
-    
+  },
   },
   { timestamps: true }
-);
+);                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       
 
 const Offer = mongoose.model("Offer", offerSchema);
 

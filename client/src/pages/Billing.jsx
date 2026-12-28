@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "../css/Billing.css";
 import { apiFetch } from "../utils/api";
 import { SERVER_URL } from "../utils/config";
@@ -14,7 +14,7 @@ const isOfferCartItem = (item) => item.cartType === "offer";
 const getCartLineId = (item) => item.cartLineId || item._id;
 
 const isQuantityOffer = (offer) =>
-  offer.type === "quantity_price" || offer.type === "quantity_discount";
+  offer.type === "quantity_price";
 
 const getOfferRequirements = (offer) => {
   const requirements = new Map();
@@ -64,6 +64,8 @@ export default function Billing() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [completedSale, setCompletedSale] = useState(null);
   
+  const submissionLock = useRef(false);
+
 useEffect(() => {
   const loadData = async () => {
     setLoading(true);
@@ -286,7 +288,6 @@ useEffect(() => {
       case "percentage_discount":
         return `${Number(offer.discountValue || 0)}% discount per item`;
       case "quantity_price":
-      case "quantity_discount":
         return `${Number(offer.minimumQuantity || 1)} items for a special price`;
       default:
         return offer.description || "Special offer";
@@ -590,7 +591,10 @@ const total = roundMoney(Math.max(0, subtotal - discountAmount));
       return;
     }
 
-    setIsSubmitting(true);
+    if (submissionLock.current) return;
+
+submissionLock.current = true;
+setIsSubmitting(true);
 
     try {
       const data = await apiFetch("/sales", {
@@ -630,9 +634,10 @@ setOfferError("");
         err.message ||
           `Unable to connect to the POS server at ${SERVER_URL}.`
       );
-    } finally {
-      setIsSubmitting(false);
-    }
+      } finally {
+  submissionLock.current = false;
+  setIsSubmitting(false);
+}
   };
 
 if (completedSale) {
